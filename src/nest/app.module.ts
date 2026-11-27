@@ -19,6 +19,15 @@ import { RateLimitMiddleware } from './common/middlewares/rate-limit.middleware'
       // Keep legacy Mongo-backed modules registered without making their
       // database connection a prerequisite for the PostgreSQL H17 API.
       lazyConnection: true,
+      onConnectionCreate: (connection) => {
+        // Mongoose starts the lazy connection in the background. Attach a
+        // rejection handler so a legacy Mongo outage cannot crash H17.
+        void connection.asPromise().catch((error: unknown) => {
+          const message = error instanceof Error ? error.message : String(error);
+          console.warn(`MongoDB is unavailable; H17 PostgreSQL API remains active: ${message}`);
+        });
+        return connection;
+      },
       serverSelectionTimeoutMS: 5000,
       connectTimeoutMS: 5000,
       maxPoolSize: 10,
