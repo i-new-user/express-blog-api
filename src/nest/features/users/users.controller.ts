@@ -1,4 +1,4 @@
-import {
+﻿import {
   Body,
   Controller,
   Delete,
@@ -21,7 +21,7 @@ import {
 import { UsersQueryRepository } from './users.query-repository';
 import { UsersService } from './users.service';
 
-@Controller('users')
+@Controller('sa/users')
 @UseGuards(BasicAuthGuard)
 export class UsersController {
   constructor(
