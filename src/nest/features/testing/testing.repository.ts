@@ -15,8 +15,10 @@ export class TestingRepository {
   ) {}
 
   async clearAllData(): Promise<void> {
-    const collections = Object.values(this.connection.collections);
-    await Promise.all(collections.map((collection) => collection.deleteMany({})));
-    await this.sqlPool.query('TRUNCATE TABLE users');
+    if (this.connection.readyState === 1) {
+      const collections = Object.values(this.connection.collections);
+      await Promise.all(collections.map((collection) => collection.deleteMany({})));
+    }
+    await this.sqlPool.query('TRUNCATE TABLE security_devices, users');
   }
 }

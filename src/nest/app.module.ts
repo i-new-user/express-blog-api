@@ -16,6 +16,9 @@ import { RateLimitMiddleware } from './common/middlewares/rate-limit.middleware'
     CqrsModule.forRoot(),
     MongooseModule.forRoot(appConfig.mongoUrl, {
       dbName: appConfig.dbName,
+      // Keep legacy Mongo-backed modules registered without making their
+      // database connection a prerequisite for the PostgreSQL H17 API.
+      lazyConnection: true,
       serverSelectionTimeoutMS: 5000,
       connectTimeoutMS: 5000,
       maxPoolSize: 10,

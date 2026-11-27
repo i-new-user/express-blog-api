@@ -34,6 +34,18 @@ class SqlPoolShutdown implements OnApplicationShutdown {
             recovery_expires_at TIMESTAMPTZ
           );
         `);
+        await pool.query(`
+          CREATE TABLE IF NOT EXISTS security_devices (
+            device_id UUID PRIMARY KEY,
+            user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            ip TEXT NOT NULL,
+            title TEXT NOT NULL,
+            last_active_date TIMESTAMPTZ NOT NULL,
+            expires_at TIMESTAMPTZ NOT NULL
+          );
+          CREATE INDEX IF NOT EXISTS security_devices_user_id_idx ON security_devices (user_id);
+          CREATE INDEX IF NOT EXISTS security_devices_expires_at_idx ON security_devices (expires_at);
+        `);
         return pool;
       },
     },

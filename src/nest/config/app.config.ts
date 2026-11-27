@@ -5,8 +5,6 @@ const envFile = process.env.NODE_ENV === 'test' ? '.env.test' : '.env';
 dotenv.config({ path: envFile });
 
 type RequiredEnvironmentVariable =
-  | 'MONGO_URL'
-  | 'DB_NAME'
   | 'ADMIN_LOGIN'
   | 'ADMIN_PASSWORD'
   | 'ACCESS_TOKEN_SECRET';
@@ -25,8 +23,9 @@ const requireEnvironmentVariable = (
 
 export const appConfig = {
   port: Number(process.env.PORT) || 3000,
-  mongoUrl: requireEnvironmentVariable('MONGO_URL'),
-  dbName: requireEnvironmentVariable('DB_NAME'),
+  // MongoDB is kept for legacy blog endpoints, but H17 auth/users use PostgreSQL.
+  mongoUrl: process.env.MONGO_URL || 'mongodb://127.0.0.1:27017',
+  dbName: process.env.DB_NAME || 'nest_blog_api',
   adminLogin: requireEnvironmentVariable('ADMIN_LOGIN'),
   adminPassword: requireEnvironmentVariable('ADMIN_PASSWORD'),
   accessTokenSecret: requireEnvironmentVariable('ACCESS_TOKEN_SECRET'),
