@@ -1,4 +1,16 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: h17-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: express_blog_api
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
   mongo:
     image: mongo:7
     container_name: nest-blog-api-mongo
@@ -9,4 +21,5 @@ services:
       - mongo_data:/data/db
 
 volumes:
+  postgres_data:
   mongo_data:

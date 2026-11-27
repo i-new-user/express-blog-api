@@ -1,123 +1,94 @@
 import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { isValidObjectId, Model, Types } from 'mongoose';
+import { Inject } from '@nestjs/common';
+import { Pool } from 'pg';
+import { SQL_POOL } from '../../database/sql.module';
 import { User } from './domain/user.schema';
+
+type UserRow = {
+  id: string; login: string; email: string; password_hash: string; created_at: Date | string;
+  confirmation_code: string; confirmation_expires_at: Date | string; is_confirmed: boolean;
+  recovery_code: string | null; recovery_expires_at: Date | string | null;
+};
+
+const mapRow = (row: UserRow): User => ({
+  _id: row.id,
+  login: row.login,
+  email: row.email,
+  passwordHash: row.password_hash,
+  createdAt: new Date(row.created_at).toISOString(),
+  emailConfirmation: {
+    confirmationCode: row.confirmation_code,
+    expirationDate: new Date(row.confirmation_expires_at),
+    isConfirmed: row.is_confirmed,
+    recoveryCode: row.recovery_code,
+    recoveryCodeExpirationDate: row.recovery_expires_at ? new Date(row.recovery_expires_at) : null,
+  },
+});
 
 @Injectable()
 export class UsersRepository {
-  constructor(
-    @InjectModel(User.name)
-    private readonly userModel: Model<User>,
-  ) {}
+  constructor(@Inject(SQL_POOL) private readonly pool: Pool) {}
 
   async create(user: Omit<User, '_id'>): Promise<User> {
-    return this.userModel.create(user);
+    const { rows } = await this.pool.query<UserRow>(
+      `INSERT INTO users (login,email,password_hash,created_at,confirmation_code,confirmation_expires_at,is_confirmed,recovery_code,recovery_expires_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+      [user.login, user.email, user.passwordHash, user.createdAt, user.emailConfirmation.confirmationCode,
+        user.emailConfirmation.expirationDate, user.emailConfirmation.isConfirmed, user.emailConfirmation.recoveryCode,
+        user.emailConfirmation.recoveryCodeExpirationDate],
+    );
+    return mapRow(rows[0]);
   }
 
   async findById(id: string): Promise<User | null> {
-    if (!isValidObjectId(id)) {
-      return null;
-    }
-
-    return this.userModel.findById(id).lean<User>();
+    const { rows } = await this.pool.query<UserRow>('SELECT * FROM users WHERE id = $1', [id]);
+    return rows[0] ? mapRow(rows[0]) : null;
   }
 
-  findByLoginOrEmail(loginOrEmail: string): Promise<User | null> {
-    return this.userModel
-      .findOne({
-        $or: [{ login: loginOrEmail }, { email: loginOrEmail }],
-      })
-      .lean<User>();
+  async findByLoginOrEmail(value: string): Promise<User | null> {
+    const { rows } = await this.pool.query<UserRow>('SELECT * FROM users WHERE login = $1 OR email = $1 LIMIT 1', [value]);
+    return rows[0] ? mapRow(rows[0]) : null;
   }
 
-  findByEmail(email: string): Promise<User | null> {
-    return this.userModel.findOne({ email }).lean<User>();
+  async findByEmail(email: string): Promise<User | null> {
+    const { rows } = await this.pool.query<UserRow>('SELECT * FROM users WHERE email = $1', [email]);
+    return rows[0] ? mapRow(rows[0]) : null;
   }
 
-  findByConfirmationCode(code: string): Promise<User | null> {
-    return this.userModel
-      .findOne({ 'emailConfirmation.confirmationCode': code })
-      .lean<User>();
+  async findByConfirmationCode(code: string): Promise<User | null> {
+    const { rows } = await this.pool.query<UserRow>('SELECT * FROM users WHERE confirmation_code = $1', [code]);
+    return rows[0] ? mapRow(rows[0]) : null;
   }
 
-  async confirmEmail(userId: Types.ObjectId): Promise<boolean> {
-    const result = await this.userModel.updateOne(
-      {
-        _id: userId,
-        'emailConfirmation.isConfirmed': false,
-      },
-      { $set: { 'emailConfirmation.isConfirmed': true } },
-    );
-
-    return result.modifiedCount === 1;
+  async confirmEmail(userId: string): Promise<boolean> {
+    const result = await this.pool.query('UPDATE users SET is_confirmed = TRUE WHERE id = $1 AND is_confirmed = FALSE', [userId]);
+    return result.rowCount === 1;
   }
 
-  async updateConfirmationCode(
-    userId: Types.ObjectId,
-    confirmationCode: string,
-    expirationDate: Date,
-  ): Promise<boolean> {
-    const result = await this.userModel.updateOne(
-      { _id: userId },
-      {
-        $set: {
-          'emailConfirmation.confirmationCode': confirmationCode,
-          'emailConfirmation.expirationDate': expirationDate,
-        },
-      },
-    );
-
-    return result.modifiedCount === 1;
+  async updateConfirmationCode(userId: string, code: string, expiresAt: Date): Promise<boolean> {
+    const result = await this.pool.query('UPDATE users SET confirmation_code = $2, confirmation_expires_at = $3 WHERE id = $1', [userId, code, expiresAt]);
+    return result.rowCount === 1;
   }
 
-  findByRecoveryCode(recoveryCode: string): Promise<User | null> {
-    return this.userModel
-      .findOne({ 'emailConfirmation.recoveryCode': recoveryCode })
-      .lean<User>();
+  async findByRecoveryCode(code: string): Promise<User | null> {
+    const { rows } = await this.pool.query<UserRow>('SELECT * FROM users WHERE recovery_code = $1', [code]);
+    return rows[0] ? mapRow(rows[0]) : null;
   }
 
-  async updateRecoveryCode(
-    userId: Types.ObjectId,
-    recoveryCode: string,
-    expirationDate: Date,
-  ): Promise<boolean> {
-    const result = await this.userModel.updateOne(
-      { _id: userId },
-      {
-        $set: {
-          'emailConfirmation.recoveryCode': recoveryCode,
-          'emailConfirmation.recoveryCodeExpirationDate': expirationDate,
-        },
-      },
-    );
-
-    return result.modifiedCount === 1;
+  async updateRecoveryCode(userId: string, code: string, expiresAt: Date): Promise<boolean> {
+    const result = await this.pool.query('UPDATE users SET recovery_code = $2, recovery_expires_at = $3 WHERE id = $1', [userId, code, expiresAt]);
+    return result.rowCount === 1;
   }
 
-  async updatePassword(
-    userId: Types.ObjectId,
-    passwordHash: string,
-  ): Promise<boolean> {
-    const result = await this.userModel.updateOne(
-      { _id: userId },
-      {
-        $set: {
-          passwordHash,
-          'emailConfirmation.recoveryCode': null,
-          'emailConfirmation.recoveryCodeExpirationDate': null,
-        },
-      },
-    );
-
-    return result.modifiedCount === 1;
+  async updatePassword(userId: string, passwordHash: string): Promise<boolean> {
+    const result = await this.pool.query('UPDATE users SET password_hash = $2, recovery_code = NULL, recovery_expires_at = NULL WHERE id = $1', [userId, passwordHash]);
+    return result.rowCount === 1;
   }
 
   async deleteById(id: string): Promise<boolean> {
-    if (!isValidObjectId(id)) {
-      return false;
-    }
-
-    const result = await this.userModel.deleteOne({ _id: id });
-    return result.deletedCount === 1;
+    const result = await this.pool.query('DELETE FROM users WHERE id = $1', [id]);
+    return result.rowCount === 1;
   }
 }
+
+export { mapRow as mapSqlUserRow };

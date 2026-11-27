@@ -1,67 +1,47 @@
-import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model, QueryFilter } from 'mongoose';
-import {
-  buildPaginatedView,
-  getPaginationParams,
-} from '../../../common/helpers/pagination.helper';
-import {
-  escapeRegex,
-  getAllowedSortBy,
-} from '../../../common/helpers/query.helper';
+import { Inject, Injectable } from '@nestjs/common';
+import { Pool } from 'pg';
+import { buildPaginatedView, getPaginationParams } from '../../../common/helpers/pagination.helper';
 import { UserViewDto } from '../../../modules/users/dto/user.view-dto';
+import { SQL_POOL } from '../../database/sql.module';
 import { UsersQueryDto } from './dto/create-user.dto';
-import { User } from './domain/user.schema';
-import { mapUserToView } from './users.mapper';
+import { mapSqlUserRow } from './users.repository';
 
-const allowedSortFields = ['createdAt', 'login', 'email'] as const;
-type UserSortField = (typeof allowedSortFields)[number];
+const SORT_COLUMNS: Record<string, string> = { createdAt: 'created_at', login: 'login', email: 'email' };
 
 @Injectable()
 export class UsersQueryRepository {
-  constructor(
-    @InjectModel(User.name)
-    private readonly userModel: Model<User>,
-  ) {}
+  constructor(@Inject(SQL_POOL) private readonly pool: Pool) {}
 
   async findAll(query: UsersQueryDto) {
     const pagination = getPaginationParams(query);
-    const sortBy = getAllowedSortBy<UserSortField>(
-      pagination.sortBy,
-      allowedSortFields,
-      'createdAt',
-    );
-
-    const orFilters: QueryFilter<User>[] = [];
-
+    const sortColumn = SORT_COLUMNS[pagination.sortBy] || 'created_at';
+    const direction = pagination.sortDirection === 'asc' ? 'ASC' : 'DESC';
+    const terms: string[] = [];
+    const values: unknown[] = [];
     if (query.searchLoginTerm) {
-      orFilters.push({
-        login: { $regex: escapeRegex(query.searchLoginTerm), $options: 'i' },
-      });
+      values.push(`%${query.searchLoginTerm}%`);
+      terms.push(`login ILIKE $${values.length}`);
     }
-
     if (query.searchEmailTerm) {
-      orFilters.push({
-        email: { $regex: escapeRegex(query.searchEmailTerm), $options: 'i' },
-      });
+      values.push(`%${query.searchEmailTerm}%`);
+      terms.push(`email ILIKE $${values.length}`);
     }
-
-    const filter: QueryFilter<User> = orFilters.length ? { $or: orFilters } : {};
-    const [totalCount, users] = await Promise.all([
-      this.userModel.countDocuments(filter),
-      this.userModel
-        .find(filter)
-        .sort({ [sortBy]: pagination.sortDirection })
-        .skip(pagination.skip)
-        .limit(pagination.pageSize)
-        .lean(),
-    ]);
-
+    const where = terms.length ? `WHERE (${terms.join(' OR ')})` : '';
+    const count = await this.pool.query<{ count: string }>(`SELECT COUNT(*)::text AS count FROM users ${where}`, values);
+    const pageValues = [...values, pagination.pageSize, pagination.skip];
+    const result = await this.pool.query(
+      `SELECT * FROM users ${where} ORDER BY ${sortColumn} ${direction} LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
+      pageValues,
+    );
+    const items: UserViewDto[] = result.rows.map((row) => {
+      const user = mapSqlUserRow(row as Parameters<typeof mapSqlUserRow>[0]);
+      return { id: user._id, login: user.login, email: user.email, createdAt: user.createdAt };
+    });
     return buildPaginatedView<UserViewDto>({
-      totalCount,
+      totalCount: Number(count.rows[0].count),
       pageNumber: pagination.pageNumber,
       pageSize: pagination.pageSize,
-      items: users.map((user) => mapUserToView(user as User)),
+      items,
     });
   }
 }

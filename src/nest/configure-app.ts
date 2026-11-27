@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import cookieParser from 'cookie-parser';
 
-export const API_PREFIX = 'hometask_16/api';
+export const API_PREFIX = 'hometask_17/api';
 
 export function configureApp(app: INestApplication): void {
   app.use(cookieParser());

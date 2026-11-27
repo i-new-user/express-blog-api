@@ -30,7 +30,7 @@ export const appConfig = {
   adminLogin: requireEnvironmentVariable('ADMIN_LOGIN'),
   adminPassword: requireEnvironmentVariable('ADMIN_PASSWORD'),
   accessTokenSecret: requireEnvironmentVariable('ACCESS_TOKEN_SECRET'),
-  accessTokenExpiresIn: '10s',
+  accessTokenExpiresIn: process.env.ACCESS_TOKEN_EXPIRES_IN || '5m',
   refreshTokenExpiresIn: '20s',
   bcryptSaltRounds: Number(process.env.BCRYPT_SALT_ROUNDS) || 10,
   clientUrl: process.env.CLIENT_URL || 'http://localhost:5173',

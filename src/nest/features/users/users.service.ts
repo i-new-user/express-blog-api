@@ -2,10 +2,6 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import bcrypt from 'bcrypt';
 import { add } from 'date-fns';
 import { v4 as uuidv4 } from 'uuid';
-import {
-  getDuplicateKeyField,
-  isDuplicateKeyError,
-} from '../../../common/helpers/mongo-error.helper';
 import { UserViewDto } from '../../../modules/users/dto/user.view-dto';
 import { appConfig } from '../../config/app.config';
 import { User } from './domain/user.schema';
@@ -52,8 +48,9 @@ export class UsersService {
 
       return user;
     } catch (error) {
-      if (isDuplicateKeyError(error)) {
-        const field = getDuplicateKeyField(error) === 'email' ? 'email' : 'login';
+      if ((error as { code?: string })?.code === '23505') {
+        const constraint = (error as { constraint?: string })?.constraint || '';
+        const field = constraint.includes('email') ? 'email' : 'login';
         throw new BadRequestException({
           errorsMessages: [
             { message: `User with this ${field} already exists`, field },
