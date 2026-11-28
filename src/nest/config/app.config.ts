@@ -23,9 +23,6 @@ const requireEnvironmentVariable = (
 
 export const appConfig = {
   port: Number(process.env.PORT) || 3000,
-  // MongoDB is kept for legacy blog endpoints, but H17 auth/users use PostgreSQL.
-  mongoUrl: process.env.MONGO_URL || 'mongodb://127.0.0.1:27017',
-  dbName: process.env.DB_NAME || 'nest_blog_api',
   adminLogin: requireEnvironmentVariable('ADMIN_LOGIN'),
   adminPassword: requireEnvironmentVariable('ADMIN_PASSWORD'),
   accessTokenSecret: requireEnvironmentVariable('ACCESS_TOKEN_SECRET'),
