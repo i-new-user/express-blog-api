@@ -14,7 +14,9 @@ export class UsersQueryRepository {
 
   async findAll(query: UsersQueryDto) {
     const pagination = getPaginationParams(query);
-    const sortColumn = SORT_COLUMNS[pagination.sortBy] || 'created_at';
+    const sortColumn = Object.hasOwn(SORT_COLUMNS, pagination.sortBy)
+      ? SORT_COLUMNS[pagination.sortBy]
+      : 'created_at';
     const direction = pagination.sortDirection === 'asc' ? 'ASC' : 'DESC';
     const terms: string[] = [];
     const values: unknown[] = [];

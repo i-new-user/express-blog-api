@@ -3,24 +3,20 @@ import { Pool } from 'pg';
 
 export const SQL_POOL = Symbol('SQL_POOL');
 
-@Injectable()
-class SqlPoolShutdown implements OnApplicationShutdown {
-  constructor(@Inject(SQL_POOL) private readonly pool: Pool) {}
-  async onApplicationShutdown(): Promise<void> { await this.pool.end(); }
-}
-
-@Global()
-@Module({
-  providers: [
-    {
-      provide: SQL_POOL,
-      useFactory: async (): Promise<Pool> => {
-        const connectionString = process.env.DATABASE_URL;
-        if (!connectionString) {
-          throw new Error('Missing required environment variable: DATABASE_URL');
-        }
-        const pool = new Pool({ connectionString, ssl: process.env.PGSSL === 'true' ? { rejectUnauthorized: false } : undefined });
-        await pool.query(`
+async function initializeSchema(pool: Pool): Promise<void> {
+  const client = await pool.connect();
+  let discardClient = false;
+  try {
+    await client.query('BEGIN');
+    await client.query("SET LOCAL lock_timeout = '3s'");
+    await client.query("SET LOCAL statement_timeout = '4s'");
+    // Serialize migrations when multiple Vercel instances start together.
+    await client.query('SELECT pg_advisory_xact_lock(180018, 1)');
+    const { rows } = await client.query<{ ready: boolean }>(
+      "SELECT to_regclass('h18_schema_v1') IS NOT NULL AS ready",
+    );
+    if (!rows[0].ready) {
+      await client.query(`
           CREATE TABLE IF NOT EXISTS users (
             id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
             login VARCHAR(10) NOT NULL UNIQUE,
@@ -33,8 +29,6 @@ class SqlPoolShutdown implements OnApplicationShutdown {
             recovery_code UUID,
             recovery_expires_at TIMESTAMPTZ
           );
-        `);
-        await pool.query(`
           CREATE TABLE IF NOT EXISTS security_devices (
             device_id UUID PRIMARY KEY,
             user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -45,8 +39,6 @@ class SqlPoolShutdown implements OnApplicationShutdown {
           );
           CREATE INDEX IF NOT EXISTS security_devices_user_id_idx ON security_devices (user_id);
           CREATE INDEX IF NOT EXISTS security_devices_expires_at_idx ON security_devices (expires_at);
-        `);
-        await pool.query(`
           ALTER TABLE security_devices ADD COLUMN IF NOT EXISTS refresh_id UUID;
           CREATE TABLE IF NOT EXISTS auth_rate_limits (
             ip TEXT NOT NULL,
@@ -54,8 +46,6 @@ class SqlPoolShutdown implements OnApplicationShutdown {
             attempts TIMESTAMPTZ[] NOT NULL,
             PRIMARY KEY (ip, endpoint)
           );
-        `);
-        await pool.query(`
           CREATE TABLE IF NOT EXISTS blogs (
             id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
             name VARCHAR(15) NOT NULL,
@@ -73,7 +63,54 @@ class SqlPoolShutdown implements OnApplicationShutdown {
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
           );
           CREATE INDEX IF NOT EXISTS posts_blog_created_idx ON posts (blog_id, created_at DESC);
-        `);
+
+          CREATE TABLE h18_schema_v1 (version INTEGER PRIMARY KEY CHECK (version = 1));
+          INSERT INTO h18_schema_v1 (version) VALUES (1);
+      `);
+    }
+    await client.query('COMMIT');
+  } catch (error) {
+    try {
+      await client.query('ROLLBACK');
+    } catch {
+      discardClient = true;
+    }
+    throw error;
+  } finally {
+    client.release(discardClient);
+  }
+}
+
+@Injectable()
+class SqlPoolShutdown implements OnApplicationShutdown {
+  constructor(@Inject(SQL_POOL) private readonly pool: Pool) {}
+  async onApplicationShutdown(): Promise<void> { await this.pool.end(); }
+}
+
+@Global()
+@Module({
+  providers: [
+    {
+      provide: SQL_POOL,
+      useFactory: async (): Promise<Pool> => {
+        const connectionString = process.env.DATABASE_URL;
+        if (!connectionString) {
+          throw new Error('Missing required environment variable: DATABASE_URL');
+        }
+        const pool = new Pool({
+          connectionString,
+          connectionTimeoutMillis: 4000,
+          ssl: process.env.PGSSL === 'true' ? { rejectUnauthorized: false } : undefined,
+        });
+        pool.on('error', (error) => {
+          console.error('Idle PostgreSQL connection failed', { code: (error as NodeJS.ErrnoException).code });
+        });
+        try {
+          await initializeSchema(pool);
+        } catch (error) {
+          await pool.end();
+          throw error;
+        }
         return pool;
       },
     },

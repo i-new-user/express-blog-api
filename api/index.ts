@@ -7,19 +7,29 @@ import express, { Request, Response } from 'express';
 import { AppModule } from '../src/nest/app.module';
 import { configureApp } from '../src/nest/configure-app';
 
-const expressServer = express();
-let initializationPromise: Promise<void> | null = null;
+let initializationPromise: Promise<ReturnType<typeof express>> | null = null;
 
-const initialize = (): Promise<void> => {
+const initialize = (): Promise<ReturnType<typeof express>> => {
   if (!initializationPromise) {
     initializationPromise = (async () => {
+      const expressServer = express();
       const app = await NestFactory.create(
         AppModule,
         new ExpressAdapter(expressServer),
+        { abortOnError: false },
       );
       configureApp(app);
-      await app.init();
-    })();
+      try {
+        await app.init();
+        return expressServer;
+      } catch (error) {
+        await app.close().catch(() => undefined);
+        throw error;
+      }
+    })().catch((error: unknown) => {
+      initializationPromise = null;
+      throw error;
+    });
   }
 
   return initializationPromise;
@@ -44,7 +54,16 @@ export default async function handler(req: Request, res: Response) {
     if (!res.writableFinished) log('request.closed');
   });
 
-  await initialize();
+  let expressServer: ReturnType<typeof express>;
+  try {
+    expressServer = await initialize();
+  } catch (error) {
+    console.error('H18 initialization failed', {
+      requestId,
+      code: (error as NodeJS.ErrnoException | null)?.code,
+    });
+    return res.status(503).json({ statusCode: 503, message: 'Service temporarily unavailable' });
+  }
   log('request.dispatch');
   return expressServer(req, res);
 }
