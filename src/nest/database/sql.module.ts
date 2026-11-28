@@ -55,6 +55,25 @@ class SqlPoolShutdown implements OnApplicationShutdown {
             PRIMARY KEY (ip, endpoint)
           );
         `);
+        await pool.query(`
+          CREATE TABLE IF NOT EXISTS blogs (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            name VARCHAR(15) NOT NULL,
+            description VARCHAR(500) NOT NULL,
+            website_url VARCHAR(100) NOT NULL,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            is_membership BOOLEAN NOT NULL DEFAULT FALSE
+          );
+          CREATE TABLE IF NOT EXISTS posts (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            blog_id UUID NOT NULL REFERENCES blogs(id) ON DELETE CASCADE,
+            title VARCHAR(30) NOT NULL,
+            short_description VARCHAR(100) NOT NULL,
+            content VARCHAR(1000) NOT NULL,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          );
+          CREATE INDEX IF NOT EXISTS posts_blog_created_idx ON posts (blog_id, created_at DESC);
+        `);
         return pool;
       },
     },

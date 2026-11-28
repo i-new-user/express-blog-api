@@ -1,3 +1,5 @@
+import { BlogsModule } from './features/blogs/blogs.module';
+import { PostsModule } from './features/posts/posts.module';
 import { RateLimitMiddleware } from './common/middlewares/rate-limit.middleware';
 import { MiddlewareConsumer, Module, NestModule, RequestMethod } from '@nestjs/common';
 import { CqrsModule } from '@nestjs/cqrs';
@@ -11,6 +13,8 @@ import { SecurityModule } from './features/security/security.module';
     CqrsModule.forRoot(),
     UsersModule,
     AuthModule,
+    BlogsModule,
+    PostsModule,
     TestingModule,
     SecurityModule,
   ],

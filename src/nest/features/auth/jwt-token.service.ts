@@ -27,7 +27,7 @@ export class JwtTokenService {
   }
 
   createRefreshToken(userId: string, deviceId: string): string {
-    const options: SignOptions = { jwtid: randomUUID(), expiresIn: appConfig.refreshTokenExpiresIn as SignOptions['expiresIn'] };
+    const options: SignOptions = { jwtid: randomUUID(), expiresIn: appConfig.refreshTokenLifetimeSeconds };
     return jwt.sign(
       { userId, deviceId, tokenType: 'refresh' },
       appConfig.accessTokenSecret,

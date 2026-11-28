@@ -25,9 +25,7 @@ import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 import { BlogsRepository } from '../blogs/blogs.repository';
 import { createBlogPostSchema, CreateBlogPostDto, createPostSchema, CreatePostDto } from './dto/post.dto';
 import { PostsQueryRepository } from './posts.query-repository';
-import { commentLikeStatusSchema } from '../../../modules/comments/validation/validation-like.schema';
-import type { CommentLikeStatusInputDto } from '../../../modules/comments/validation/validation-like.schema';
-import { CreateBlogPostCommand, CreatePostCommand, DeletePostCommand, UpdatePostCommand, UpdatePostLikeCommand } from './use-cases/posts.use-cases';
+import { CreateBlogPostCommand, CreatePostCommand, DeletePostCommand, UpdatePostCommand } from './use-cases/posts.use-cases';
 
 @Controller('posts')
 export class PostsController {
@@ -88,13 +86,6 @@ export class PostsController {
     }
   }
 
-  @Put(':postId/like-status')
-  @UseGuards(BearerAuthGuard)
-  @HttpCode(HttpStatus.NO_CONTENT)
-  async updateLikeStatus(@Param('postId') postId: string, @Req() req: AuthenticatedRequest,
-    @Body(new ZodValidationPipe(commentLikeStatusSchema)) dto: CommentLikeStatusInputDto): Promise<void> {
-    if (!(await this.commandBus.execute(new UpdatePostLikeCommand(postId, req.userId, dto.likeStatus)))) throw new NotFoundException();
-  }
 }
 
 @Controller('blogs')

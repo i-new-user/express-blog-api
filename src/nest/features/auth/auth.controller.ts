@@ -1,3 +1,4 @@
+import { appConfig } from '../../config/app.config';
 import {
   BadRequestException,
   Body,
@@ -60,7 +61,7 @@ export class AuthController {
       httpOnly: true,
       secure: true,
       sameSite: 'none',
-      maxAge: 20 * 1000,
+      maxAge: appConfig.refreshTokenLifetimeSeconds * 1000,
     });
     return { accessToken: result.accessToken };
   }
@@ -71,7 +72,7 @@ export class AuthController {
   async refresh(@Req() req: RefreshAuthenticatedRequest, @Res({ passthrough: true }) res: Response) {
     const result = await this.commandBus.execute(new RefreshSessionCommand(req.userId, req.deviceId, req.refreshId));
     if (!result) throw new UnauthorizedException();
-    res.cookie('refreshToken', result.refreshToken, { httpOnly: true, secure: true, sameSite: 'none', maxAge: 20_000 });
+    res.cookie('refreshToken', result.refreshToken, { httpOnly: true, secure: true, sameSite: 'none', maxAge: appConfig.refreshTokenLifetimeSeconds * 1000 });
     return { accessToken: result.accessToken };
   }
 

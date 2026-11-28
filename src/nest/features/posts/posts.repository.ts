@@ -1,72 +1,62 @@
-import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { isValidObjectId, Model } from 'mongoose';
+import { Inject, Injectable } from '@nestjs/common';
+import { Pool } from 'pg';
+import { validate as isUuid } from 'uuid';
+import { SQL_POOL } from '../../database/sql.module';
+import { CreatePostDto } from './dto/post.dto';
 import { PostEntity } from './domain/post.schema';
-import { LikeStatus } from '../../../modules/comments/domain/comment.entity';
 
-type PostUpdate = Pick<
-  PostEntity,
-  'title' | 'shortDescription' | 'content' | 'blogId' | 'blogName'
->;
+export const POST_COLUMNS = `p.id AS "_id", p.title, p.short_description AS "shortDescription",
+  p.content, p.blog_id AS "blogId", b.name AS "blogName", p.created_at AS "createdAt"`;
+export type PostRow = Omit<PostEntity, 'createdAt'> & { createdAt: Date };
+export const toPost = (row: PostRow): PostEntity => ({ ...row, createdAt: row.createdAt.toISOString() });
 
 @Injectable()
 export class PostsRepository {
-  constructor(
-    @InjectModel(PostEntity.name)
-    private readonly postModel: Model<PostEntity>,
-  ) {}
+  constructor(@Inject(SQL_POOL) private readonly pool: Pool) {}
 
-  create(post: Omit<PostEntity, '_id'>): Promise<PostEntity> {
-    return this.postModel.create(post);
-  }
-
-  async exists(id: string): Promise<boolean> {
-    if (!isValidObjectId(id)) {
-      return false;
-    }
-
-    return Boolean(await this.postModel.exists({ _id: id }));
+  async create(dto: CreatePostDto): Promise<PostEntity | null> {
+    if (!isUuid(dto.blogId)) return null;
+    const { rows } = await this.pool.query<PostRow>(
+      `WITH inserted AS (
+        INSERT INTO posts (title, short_description, content, blog_id)
+        SELECT $1, $2, $3, id FROM blogs WHERE id = $4 FOR KEY SHARE
+        RETURNING *
+      )
+      SELECT ${POST_COLUMNS} FROM inserted p JOIN blogs b ON b.id = p.blog_id`,
+      [dto.title, dto.shortDescription, dto.content, dto.blogId],
+    );
+    return rows[0] ? toPost(rows[0]) : null;
   }
 
   async findById(id: string): Promise<PostEntity | null> {
-    if (!isValidObjectId(id)) return null;
-    return this.postModel.findById(id).lean<PostEntity>();
+    if (!isUuid(id)) return null;
+    const { rows } = await this.pool.query<PostRow>(
+      `SELECT ${POST_COLUMNS} FROM posts p JOIN blogs b ON b.id = p.blog_id WHERE p.id = $1`,
+      [id],
+    );
+    return rows[0] ? toPost(rows[0]) : null;
   }
 
-  async updateById(id: string, update: PostUpdate): Promise<boolean> {
-    if (!isValidObjectId(id)) {
-      return false;
-    }
+  async exists(id: string): Promise<boolean> {
+    if (!isUuid(id)) return false;
+    const result = await this.pool.query('SELECT 1 FROM posts WHERE id = $1', [id]);
+    return result.rowCount === 1;
+  }
 
-    const result = await this.postModel.updateOne({ _id: id }, { $set: update });
-    return result.matchedCount === 1;
+  async updateById(id: string, dto: CreatePostDto): Promise<boolean> {
+    if (!isUuid(id) || !isUuid(dto.blogId)) return false;
+    const result = await this.pool.query(
+      `WITH target_blog AS (SELECT id FROM blogs WHERE id = $5 FOR KEY SHARE)
+       UPDATE posts SET title = $2, short_description = $3, content = $4, blog_id = target_blog.id
+       FROM target_blog WHERE posts.id = $1`,
+      [id, dto.title, dto.shortDescription, dto.content, dto.blogId],
+    );
+    return result.rowCount === 1;
   }
 
   async deleteById(id: string): Promise<boolean> {
-    if (!isValidObjectId(id)) {
-      return false;
-    }
-
-    const result = await this.postModel.deleteOne({ _id: id });
-    return result.deletedCount === 1;
-  }
-
-  async updateLikeStatus(postId: string, userId: string, userLogin: string, status: LikeStatus): Promise<boolean> {
-    if (!isValidObjectId(postId)) return false;
-    if (status === 'None') {
-      const result = await this.postModel.updateOne({ _id: postId }, { $pull: { likes: { userId } } });
-      return result.matchedCount === 1;
-    }
-    const like = { userId, userLogin, status, addedAt: new Date().toISOString() };
-    const updated = await this.postModel.updateOne(
-      { _id: postId, 'likes.userId': userId },
-      { $set: { 'likes.$.status': status, 'likes.$.userLogin': userLogin, 'likes.$.addedAt': like.addedAt } },
-    );
-    if (updated.matchedCount === 1) return true;
-    const inserted = await this.postModel.updateOne(
-      { _id: postId, 'likes.userId': { $ne: userId } },
-      { $push: { likes: like } },
-    );
-    return inserted.matchedCount === 1;
+    if (!isUuid(id)) return false;
+    const result = await this.pool.query('DELETE FROM posts WHERE id = $1', [id]);
+    return result.rowCount === 1;
   }
 }
