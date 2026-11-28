@@ -1,3 +1,4 @@
+import { validate as isUuid } from 'uuid';
 import { Injectable } from '@nestjs/common';
 import { Inject } from '@nestjs/common';
 import { Pool } from 'pg';
@@ -41,6 +42,7 @@ export class UsersRepository {
   }
 
   async findById(id: string): Promise<User | null> {
+    if (!isUuid(id)) return null;
     const { rows } = await this.pool.query<UserRow>('SELECT * FROM users WHERE id = $1', [id]);
     return rows[0] ? mapRow(rows[0]) : null;
   }
@@ -56,6 +58,7 @@ export class UsersRepository {
   }
 
   async findByConfirmationCode(code: string): Promise<User | null> {
+    if (!isUuid(code)) return null;
     const { rows } = await this.pool.query<UserRow>('SELECT * FROM users WHERE confirmation_code = $1', [code]);
     return rows[0] ? mapRow(rows[0]) : null;
   }
@@ -71,6 +74,7 @@ export class UsersRepository {
   }
 
   async findByRecoveryCode(code: string): Promise<User | null> {
+    if (!isUuid(code)) return null;
     const { rows } = await this.pool.query<UserRow>('SELECT * FROM users WHERE recovery_code = $1', [code]);
     return rows[0] ? mapRow(rows[0]) : null;
   }
@@ -86,6 +90,7 @@ export class UsersRepository {
   }
 
   async deleteById(id: string): Promise<boolean> {
+    if (!isUuid(id)) return false;
     const result = await this.pool.query('DELETE FROM users WHERE id = $1', [id]);
     return result.rowCount === 1;
   }
