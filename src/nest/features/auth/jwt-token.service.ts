@@ -39,7 +39,7 @@ export class JwtTokenService {
     try {
       const payload = jwt.verify(token, appConfig.accessTokenSecret);
       if (typeof payload === 'string' || payload.tokenType !== 'refresh' ||
-          !isUuid(payload.userId) || !isUuid(payload.deviceId) || !isUuid(payload.jti) ||
+          !isUuid(payload.userId) || !isUuid(payload.deviceId) || typeof payload.jti !== 'string' || !isUuid(payload.jti) ||
           typeof payload.iat !== 'number' || typeof payload.exp !== 'number') return null;
       return { userId: payload.userId, deviceId: payload.deviceId, jti: payload.jti, iat: payload.iat, exp: payload.exp };
     } catch {
