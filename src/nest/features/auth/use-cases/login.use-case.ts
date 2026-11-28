@@ -17,7 +17,7 @@ export class LoginUseCase implements ICommandHandler<LoginCommand> {
     const deviceId = uuidv4();
     const refreshToken = this.jwt.createRefreshToken(user._id.toString(), deviceId);
     const payload = this.jwt.verifyRefreshToken(refreshToken)!;
-    await this.devices.create({ userId: user._id.toString(), deviceId, ip, title, lastActiveDate: new Date(payload.iat * 1000).toISOString(), expiresAt: new Date(payload.exp * 1000) });
+    await this.devices.create({ userId: user._id.toString(), deviceId, ip, title, refreshId: payload.jti, lastActiveDate: new Date(payload.iat * 1000).toISOString(), expiresAt: new Date(payload.exp * 1000) });
     return {
       accessToken: this.jwt.createAccessToken(user._id.toString()),
       refreshToken,

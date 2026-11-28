@@ -69,7 +69,7 @@ export class AuthController {
   @UseGuards(RefreshTokenGuard)
   @HttpCode(HttpStatus.OK)
   async refresh(@Req() req: RefreshAuthenticatedRequest, @Res({ passthrough: true }) res: Response) {
-    const result = await this.commandBus.execute(new RefreshSessionCommand(req.userId, req.deviceId, req.tokenIssuedAt));
+    const result = await this.commandBus.execute(new RefreshSessionCommand(req.userId, req.deviceId, req.refreshId));
     if (!result) throw new UnauthorizedException();
     res.cookie('refreshToken', result.refreshToken, { httpOnly: true, secure: true, sameSite: 'none', maxAge: 20_000 });
     return { accessToken: result.accessToken };
@@ -79,7 +79,7 @@ export class AuthController {
   @UseGuards(RefreshTokenGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
   async logout(@Req() req: RefreshAuthenticatedRequest, @Res({ passthrough: true }) res: Response): Promise<void> {
-    if (!(await this.commandBus.execute(new LogoutCommand(req.userId, req.deviceId, req.tokenIssuedAt)))) throw new UnauthorizedException();
+    if (!(await this.commandBus.execute(new LogoutCommand(req.userId, req.deviceId, req.refreshId)))) throw new UnauthorizedException();
     res.clearCookie('refreshToken', { httpOnly: true, secure: true, sameSite: 'none' });
   }
 

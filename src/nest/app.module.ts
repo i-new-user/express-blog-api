@@ -1,4 +1,5 @@
-import { Module } from '@nestjs/common';
+import { RateLimitMiddleware } from './common/middlewares/rate-limit.middleware';
+import { MiddlewareConsumer, Module, NestModule, RequestMethod } from '@nestjs/common';
 import { CqrsModule } from '@nestjs/cqrs';
 import { AuthModule } from './features/auth/auth.module';
 import { TestingModule } from './features/testing/testing.module';
@@ -14,4 +15,17 @@ import { SecurityModule } from './features/security/security.module';
     SecurityModule,
   ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    const routes = [
+      'login',
+      'registration',
+      'registration-confirmation',
+      'registration-email-resending',
+      'password-recovery',
+      'new-password',
+    ].map((path) => ({ path: `auth/${path}`, method: RequestMethod.POST }));
+
+    consumer.apply(RateLimitMiddleware).forRoutes(...routes);
+  }
+}

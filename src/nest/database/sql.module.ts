@@ -46,6 +46,15 @@ class SqlPoolShutdown implements OnApplicationShutdown {
           CREATE INDEX IF NOT EXISTS security_devices_user_id_idx ON security_devices (user_id);
           CREATE INDEX IF NOT EXISTS security_devices_expires_at_idx ON security_devices (expires_at);
         `);
+        await pool.query(`
+          ALTER TABLE security_devices ADD COLUMN IF NOT EXISTS refresh_id UUID;
+          CREATE TABLE IF NOT EXISTS auth_rate_limits (
+            ip TEXT NOT NULL,
+            endpoint TEXT NOT NULL,
+            attempts TIMESTAMPTZ[] NOT NULL,
+            PRIMARY KEY (ip, endpoint)
+          );
+        `);
         return pool;
       },
     },

@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { validate as isUuid } from 'uuid';
 import { Injectable } from '@nestjs/common';
 import jwt, { SignOptions } from 'jsonwebtoken';
 import { appConfig } from '../../config/app.config';
@@ -8,6 +10,7 @@ export type AccessTokenPayload = {
 
 export type RefreshTokenPayload = AccessTokenPayload & {
   deviceId: string;
+  jti: string;
   iat: number;
   exp: number;
 };
@@ -24,7 +27,7 @@ export class JwtTokenService {
   }
 
   createRefreshToken(userId: string, deviceId: string): string {
-    const options: SignOptions = { expiresIn: appConfig.refreshTokenExpiresIn as SignOptions['expiresIn'] };
+    const options: SignOptions = { jwtid: randomUUID(), expiresIn: appConfig.refreshTokenExpiresIn as SignOptions['expiresIn'] };
     return jwt.sign(
       { userId, deviceId, tokenType: 'refresh' },
       appConfig.accessTokenSecret,
@@ -34,7 +37,11 @@ export class JwtTokenService {
 
   verifyRefreshToken(token: string): RefreshTokenPayload | null {
     try {
-      return jwt.verify(token, appConfig.accessTokenSecret) as RefreshTokenPayload;
+      const payload = jwt.verify(token, appConfig.accessTokenSecret);
+      if (typeof payload === 'string' || payload.tokenType !== 'refresh' ||
+          !isUuid(payload.userId) || !isUuid(payload.deviceId) || !isUuid(payload.jti) ||
+          typeof payload.iat !== 'number' || typeof payload.exp !== 'number') return null;
+      return { userId: payload.userId, deviceId: payload.deviceId, jti: payload.jti, iat: payload.iat, exp: payload.exp };
     } catch {
       return null;
     }
@@ -42,10 +49,9 @@ export class JwtTokenService {
 
   verifyAccessToken(token: string): AccessTokenPayload | null {
     try {
-      return jwt.verify(
-        token,
-        appConfig.accessTokenSecret,
-      ) as AccessTokenPayload;
+      const payload = jwt.verify(token, appConfig.accessTokenSecret);
+      if (typeof payload === 'string' || payload.tokenType !== undefined || !isUuid(payload.userId)) return null;
+      return { userId: payload.userId };
     } catch {
       return null;
     }
