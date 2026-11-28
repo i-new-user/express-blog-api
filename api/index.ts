@@ -49,9 +49,19 @@ export default async function handler(req: Request, res: Response) {
 
   res.setHeader('X-Request-Id', requestId);
   log('request.start');
-  res.once('finish', () => log('request.finish', res.statusCode));
-  res.once('close', () => {
-    if (!res.writableFinished) log('request.closed');
+  const responseCompleted = new Promise<void>((resolve) => {
+    const onFinish = () => {
+      res.off('close', onClose);
+      log('request.finish', res.statusCode);
+      resolve();
+    };
+    const onClose = () => {
+      res.off('finish', onFinish);
+      log('request.closed');
+      resolve();
+    };
+    res.once('finish', onFinish);
+    res.once('close', onClose);
   });
 
   let expressServer: ReturnType<typeof express>;
@@ -62,8 +72,16 @@ export default async function handler(req: Request, res: Response) {
       requestId,
       code: (error as NodeJS.ErrnoException | null)?.code,
     });
-    return res.status(503).json({ statusCode: 503, message: 'Service temporarily unavailable' });
+    if (!res.destroyed) {
+      res.status(503).json({ statusCode: 503, message: 'Service temporarily unavailable' });
+    }
+    await responseCompleted;
+    return;
   }
-  log('request.dispatch');
-  return expressServer(req, res);
+
+  if (!res.destroyed) {
+    log('request.dispatch');
+    expressServer(req, res);
+  }
+  await responseCompleted;
 }
