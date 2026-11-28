@@ -24,6 +24,7 @@ import type { OptionalAuthenticatedRequest } from '../auth/optional-bearer-auth.
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 import { BlogsRepository } from '../blogs/blogs.repository';
 import { createBlogPostSchema, CreateBlogPostDto, createPostSchema, CreatePostDto } from './dto/post.dto';
+import { PostsRepository } from './posts.repository';
 import { PostsQueryRepository } from './posts.query-repository';
 import { CreateBlogPostCommand, CreatePostCommand, DeletePostCommand, UpdatePostCommand } from './use-cases/posts.use-cases';
 
@@ -92,7 +93,6 @@ export class PostsController {
 export class BlogPostsController {
   constructor(
     private readonly blogsRepository: BlogsRepository,
-    private readonly commandBus: CommandBus,
     private readonly postsQueryRepository: PostsQueryRepository,
   ) {}
 
@@ -110,18 +110,42 @@ export class BlogPostsController {
     return this.postsQueryRepository.findByBlogId(blogId, query, req.userId);
   }
 
-  @Post(':blogId/posts')
-  @UseGuards(BasicAuthGuard)
+}
+
+@Controller('sa/blogs/:blogId/posts')
+@UseGuards(BasicAuthGuard)
+export class AdminBlogPostsController {
+  constructor(
+    private readonly commandBus: CommandBus,
+    private readonly posts: PostsRepository,
+  ) {}
+
+  @Post()
   async createPostForBlog(
     @Param('blogId') blogId: string,
     @Body(new ZodValidationPipe(createBlogPostSchema)) dto: CreateBlogPostDto,
   ) {
     const post = await this.commandBus.execute(new CreateBlogPostCommand(blogId, dto));
-
-    if (!post) {
-      throw new NotFoundException();
-    }
-
+    if (!post) throw new NotFoundException();
     return post;
+  }
+
+  @Put(':postId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async updatePost(
+    @Param('blogId') blogId: string,
+    @Param('postId') postId: string,
+    @Body(new ZodValidationPipe(createBlogPostSchema)) dto: CreateBlogPostDto,
+  ): Promise<void> {
+    if (!(await this.posts.updateForBlog(blogId, postId, dto))) throw new NotFoundException();
+  }
+
+  @Delete(':postId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async deletePost(
+    @Param('blogId') blogId: string,
+    @Param('postId') postId: string,
+  ): Promise<void> {
+    if (!(await this.posts.deleteForBlog(blogId, postId))) throw new NotFoundException();
   }
 }

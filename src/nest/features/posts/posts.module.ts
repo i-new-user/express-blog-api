@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { CqrsModule } from '@nestjs/cqrs';
 import { BlogsModule } from '../blogs/blogs.module';
-import { BlogPostsController, PostsController } from './posts.controller';
+import { AdminBlogPostsController, BlogPostsController, PostsController } from './posts.controller';
 import { PostsQueryRepository } from './posts.query-repository';
 import { PostsRepository } from './posts.repository';
 import { UsersModule } from '../users/users.module';
@@ -16,7 +16,7 @@ import { POST_COMMAND_HANDLERS } from './use-cases/posts.use-cases';
     UsersModule,
     AuthModule,
   ],
-  controllers: [PostsController, BlogPostsController],
+  controllers: [PostsController, BlogPostsController, AdminBlogPostsController],
   providers: [PostsRepository, PostsQueryRepository, BasicAuthGuard, ...POST_COMMAND_HANDLERS],
   exports: [PostsRepository],
 })

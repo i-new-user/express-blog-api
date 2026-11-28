@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Pool } from 'pg';
 import { validate as isUuid } from 'uuid';
 import { SQL_POOL } from '../../database/sql.module';
-import { CreatePostDto } from './dto/post.dto';
+import { CreateBlogPostDto, CreatePostDto } from './dto/post.dto';
 import { PostEntity } from './domain/post.schema';
 
 export const POST_COLUMNS = `p.id AS "_id", p.title, p.short_description AS "shortDescription",
@@ -51,6 +51,22 @@ export class PostsRepository {
        FROM target_blog WHERE posts.id = $1`,
       [id, dto.title, dto.shortDescription, dto.content, dto.blogId],
     );
+    return result.rowCount === 1;
+  }
+
+  async updateForBlog(blogId: string, postId: string, dto: CreateBlogPostDto): Promise<boolean> {
+    if (!isUuid(blogId) || !isUuid(postId)) return false;
+    const result = await this.pool.query(
+      `UPDATE posts SET title = $3, short_description = $4, content = $5
+       WHERE id = $1 AND blog_id = $2`,
+      [postId, blogId, dto.title, dto.shortDescription, dto.content],
+    );
+    return result.rowCount === 1;
+  }
+
+  async deleteForBlog(blogId: string, postId: string): Promise<boolean> {
+    if (!isUuid(blogId) || !isUuid(postId)) return false;
+    const result = await this.pool.query('DELETE FROM posts WHERE id = $1 AND blog_id = $2', [postId, blogId]);
     return result.rowCount === 1;
   }
 

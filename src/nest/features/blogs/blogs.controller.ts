@@ -22,19 +22,12 @@ import { CreateBlogCommand, DeleteBlogCommand, UpdateBlogCommand } from './use-c
 @Controller('blogs')
 export class BlogsController {
   constructor(
-    private readonly commandBus: CommandBus,
     private readonly blogsQueryRepository: BlogsQueryRepository,
   ) {}
 
   @Get()
   getBlogs(@Query() query: BlogsQueryDto) {
     return this.blogsQueryRepository.findAll(query);
-  }
-
-  @Post()
-  @UseGuards(BasicAuthGuard)
-  createBlog(@Body(new ZodValidationPipe(createBlogSchema)) dto: CreateBlogDto) {
-    return this.commandBus.execute(new CreateBlogCommand(dto));
   }
 
   @Get(':id')
@@ -48,8 +41,27 @@ export class BlogsController {
     return blog;
   }
 
+}
+
+@Controller('sa/blogs')
+@UseGuards(BasicAuthGuard)
+export class AdminBlogsController {
+  constructor(
+    private readonly commandBus: CommandBus,
+    private readonly blogsQueryRepository: BlogsQueryRepository,
+  ) {}
+
+  @Get()
+  getBlogs(@Query() query: BlogsQueryDto) {
+    return this.blogsQueryRepository.findAll(query);
+  }
+
+  @Post()
+  createBlog(@Body(new ZodValidationPipe(createBlogSchema)) dto: CreateBlogDto) {
+    return this.commandBus.execute(new CreateBlogCommand(dto));
+  }
+
   @Put(':id')
-  @UseGuards(BasicAuthGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
   async updateBlog(
     @Param('id') id: string,
@@ -61,7 +73,6 @@ export class BlogsController {
   }
 
   @Delete(':id')
-  @UseGuards(BasicAuthGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
   async deleteBlog(@Param('id') id: string): Promise<void> {
     if (!(await this.commandBus.execute(new DeleteBlogCommand(id)))) {
