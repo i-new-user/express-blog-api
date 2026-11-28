@@ -118,7 +118,21 @@ export class AdminBlogPostsController {
   constructor(
     private readonly commandBus: CommandBus,
     private readonly posts: PostsRepository,
+    private readonly blogsRepository: BlogsRepository,
+    private readonly postsQueryRepository: PostsQueryRepository,
   ) {}
+
+  @Get()
+  async getPostsForBlog(
+    @Param('blogId') blogId: string,
+    @Query() query: PaginationQueryDto,
+  ) {
+    if (!(await this.blogsRepository.findById(blogId))) {
+      throw new NotFoundException();
+    }
+
+    return this.postsQueryRepository.findByBlogId(blogId, query);
+  }
 
   @Post()
   async createPostForBlog(
