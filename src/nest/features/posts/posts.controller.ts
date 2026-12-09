@@ -24,6 +24,9 @@ import type { OptionalAuthenticatedRequest } from '../auth/optional-bearer-auth.
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 import { BlogsRepository } from '../blogs/blogs.repository';
 import { createBlogPostSchema, CreateBlogPostDto, createPostSchema, CreatePostDto } from './dto/post.dto';
+import { BearerAuthGuard } from '../auth/bearer-auth.guard';
+import type { AuthenticatedRequest } from '../auth/bearer-auth.guard';
+import { LikeStatusDto, likeStatusSchema } from '../comments/dto/comment.dto';
 import { PostsRepository } from './posts.repository';
 import { PostsQueryRepository } from './posts.query-repository';
 import { CreateBlogPostCommand, CreatePostCommand, DeletePostCommand, UpdatePostCommand } from './use-cases/posts.use-cases';
@@ -31,6 +34,7 @@ import { CreateBlogPostCommand, CreatePostCommand, DeletePostCommand, UpdatePost
 @Controller('posts')
 export class PostsController {
   constructor(
+    private readonly posts: PostsRepository,
     private readonly commandBus: CommandBus,
     private readonly postsQueryRepository: PostsQueryRepository,
   ) {}
@@ -51,6 +55,19 @@ export class PostsController {
     }
 
     return post;
+  }
+
+  @Put(':postId/like-status')
+  @UseGuards(BearerAuthGuard)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async updateLikeStatus(
+    @Param('postId') postId: string,
+    @Req() req: AuthenticatedRequest,
+    @Body(new ZodValidationPipe(likeStatusSchema)) dto: LikeStatusDto,
+  ): Promise<void> {
+    if (!(await this.posts.updateLikeStatus(postId, req.userId, dto.likeStatus))) {
+      throw new NotFoundException();
+    }
   }
 
   @Get(':id')

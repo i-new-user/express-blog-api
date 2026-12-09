@@ -20,7 +20,7 @@ export class CreateCommentUseCase implements ICommandHandler<CreateCommentComman
     const user = await this.users.findById(userId);
     if (!user) return null;
     const comment = await this.comments.create({ postId, content: dto.content, commentatorInfo: { userId, userLogin: user.login }, createdAt: new Date().toISOString(), likes: [] });
-    return mapCommentToView(comment, userId);
+    return comment ? mapCommentToView(comment, userId) : null;
   }
 }
 
@@ -31,8 +31,7 @@ export class UpdateCommentUseCase implements ICommandHandler<UpdateCommentComman
     const comment = await this.comments.findById(id);
     if (!comment) return 'not-found';
     if (comment.commentatorInfo.userId !== userId) return 'forbidden';
-    await this.comments.updateContent(id, dto.content);
-    return 'success';
+    return await this.comments.updateContent(id, userId, dto.content) ? 'success' : 'not-found';
   }
 }
 
@@ -43,8 +42,7 @@ export class DeleteCommentUseCase implements ICommandHandler<DeleteCommentComman
     const comment = await this.comments.findById(id);
     if (!comment) return 'not-found';
     if (comment.commentatorInfo.userId !== userId) return 'forbidden';
-    await this.comments.deleteById(id);
-    return 'success';
+    return await this.comments.deleteById(id, userId) ? 'success' : 'not-found';
   }
 }
 
@@ -55,7 +53,7 @@ export class UpdateCommentLikeUseCase implements ICommandHandler<UpdateCommentLi
     if (!(await this.comments.findById(id))) return false;
     const user = await this.users.findById(userId);
     if (!user) return false;
-    return this.comments.updateLikeStatus(id, userId, user.login, status);
+    return this.comments.updateLikeStatus(id, userId, status);
   }
 }
 

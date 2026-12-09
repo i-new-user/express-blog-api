@@ -7,6 +7,6 @@ export class TestingRepository {
   constructor(@Inject(SQL_POOL) private readonly sqlPool: Pool) {}
 
   async clearAllData(): Promise<void> {
-    await this.sqlPool.query('TRUNCATE TABLE posts, blogs, auth_rate_limits, security_devices, users');
+    await this.sqlPool.query('TRUNCATE TABLE comment_likes, post_likes, comments, posts, blogs, auth_rate_limits, security_devices, users');
   }
 }

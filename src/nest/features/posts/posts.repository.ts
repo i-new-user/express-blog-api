@@ -1,12 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Pool } from 'pg';
 import { validate as isUuid } from 'uuid';
+import { reactionRows, setReaction, type ReactionStatus } from '../../database/sql-reactions';
 import { SQL_POOL } from '../../database/sql.module';
 import { CreateBlogPostDto, CreatePostDto } from './dto/post.dto';
 import { PostEntity } from './domain/post.schema';
 
 export const POST_COLUMNS = `p.id AS "_id", p.title, p.short_description AS "shortDescription",
-  p.content, p.blog_id AS "blogId", b.name AS "blogName", p.created_at AS "createdAt"`;
+  p.content, p.blog_id AS "blogId", b.name AS "blogName", p.created_at AS "createdAt",
+  ${reactionRows('post', 'p.id')} AS likes`;
 export type PostRow = Omit<PostEntity, 'createdAt'> & { createdAt: Date };
 export const toPost = (row: PostRow): PostEntity => ({ ...row, createdAt: row.createdAt.toISOString() });
 
@@ -68,6 +70,10 @@ export class PostsRepository {
     if (!isUuid(blogId) || !isUuid(postId)) return false;
     const result = await this.pool.query('DELETE FROM posts WHERE id = $1 AND blog_id = $2', [postId, blogId]);
     return result.rowCount === 1;
+  }
+
+  updateLikeStatus(postId: string, userId: string, status: ReactionStatus): Promise<boolean> {
+    return setReaction(this.pool, 'post', postId, userId, status);
   }
 
   async deleteById(id: string): Promise<boolean> {

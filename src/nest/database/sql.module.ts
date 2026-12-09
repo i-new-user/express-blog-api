@@ -68,6 +68,37 @@ async function initializeSchema(pool: Pool): Promise<void> {
           INSERT INTO h18_schema_v1 (version) VALUES (1);
       `);
     }
+    const migration = await client.query<{ ready: boolean }>(
+      "SELECT to_regclass('h19_schema_v1') IS NOT NULL AS ready",
+    );
+    if (!migration.rows[0].ready) {
+      await client.query(`
+        CREATE TABLE comments (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          post_id UUID NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+          user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          content VARCHAR(300) NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+        CREATE INDEX comments_post_created_idx ON comments (post_id, created_at DESC);
+        CREATE TABLE post_likes (
+          post_id UUID NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+          user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          status TEXT NOT NULL CHECK (status IN ('Like', 'Dislike')),
+          added_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          PRIMARY KEY (post_id, user_id)
+        );
+        CREATE TABLE comment_likes (
+          comment_id UUID NOT NULL REFERENCES comments(id) ON DELETE CASCADE,
+          user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          status TEXT NOT NULL CHECK (status IN ('Like', 'Dislike')),
+          added_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          PRIMARY KEY (comment_id, user_id)
+        );
+        CREATE TABLE h19_schema_v1 (version INTEGER PRIMARY KEY CHECK (version = 1));
+        INSERT INTO h19_schema_v1 (version) VALUES (1);
+      `);
+    }
     await client.query('COMMIT');
   } catch (error) {
     try {

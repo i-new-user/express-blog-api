@@ -1,4 +1,5 @@
 import { BlogsModule } from './features/blogs/blogs.module';
+import { CommentsModule } from './features/comments/comments.module';
 import { PostsModule } from './features/posts/posts.module';
 import { Module } from '@nestjs/common';
 import { CqrsModule } from '@nestjs/cqrs';
@@ -14,6 +15,7 @@ import { SecurityModule } from './features/security/security.module';
     AuthModule,
     BlogsModule,
     PostsModule,
+    CommentsModule,
     TestingModule,
     SecurityModule,
   ],
