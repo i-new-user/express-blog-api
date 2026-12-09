@@ -24,8 +24,6 @@ import type { OptionalAuthenticatedRequest } from '../auth/optional-bearer-auth.
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 import { BlogsRepository } from '../blogs/blogs.repository';
 import { createBlogPostSchema, CreateBlogPostDto, createPostSchema, CreatePostDto } from './dto/post.dto';
-import { BearerAuthGuard } from '../auth/bearer-auth.guard';
-import type { AuthenticatedRequest } from '../auth/bearer-auth.guard';
 import { LikeStatusDto, likeStatusSchema } from '../comments/dto/comment.dto';
 import { PostsRepository } from './posts.repository';
 import { PostsQueryRepository } from './posts.query-repository';

@@ -24,12 +24,9 @@ export class PostsService {
       shortDescription: dto.shortDescription,
       content: dto.content,
       blogId: blog._id.toString(),
-      blogName: blog.name,
-      createdAt: new Date().toISOString(),
-      likes: [],
     });
 
-    return mapPostToView(post);
+    return post ? mapPostToView(post) : null;
   }
 
   createForBlog(
@@ -51,7 +48,6 @@ export class PostsService {
       shortDescription: dto.shortDescription,
       content: dto.content,
       blogId: blog._id.toString(),
-      blogName: blog.name,
     });
   }
 
