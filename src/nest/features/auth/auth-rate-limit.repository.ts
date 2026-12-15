@@ -8,26 +8,32 @@ export class AuthRateLimitRepository {
   constructor(@Inject(ORM_DATA_SOURCE) private readonly source: DataSource) {}
 
   async consume(ip: string, endpoint: string): Promise<boolean> {
-    // A single atomic ORM insert/upsert avoids transaction round trips and
-    // serializes concurrent attempts for the same composite primary key.
-    // PostgreSQL's clock is shared by all Vercel instances.
-    const result = await this.source.getRepository(AuthRateLimitEntity)
-      .createQueryBuilder()
-      .insert()
-      .values({ ip, endpoint, attempts: () => 'ARRAY[statement_timestamp()]' })
-      .onConflict(`("ip", "endpoint") DO UPDATE
-        SET "attempts" = ARRAY(
-          SELECT attempt FROM unnest(auth_rate_limits.attempts) AS recent(attempt)
-          WHERE attempt > statement_timestamp() - INTERVAL '10 seconds'
-        ) || statement_timestamp()
-        WHERE (
-          SELECT count(*) FROM unnest(auth_rate_limits.attempts) AS recent(attempt)
-          WHERE attempt > statement_timestamp() - INTERVAL '10 seconds'
-        ) < 5`)
-      .updateEntity(false)
-      .returning(['ip'])
-      .execute();
+    return this.source.transaction(async (manager) => {
+      const repository = manager.getRepository(AuthRateLimitEntity);
 
-    return result.raw.length === 1;
+      // Insert the key once, including when parallel requests arrive at once.
+      await repository.createQueryBuilder()
+        .insert()
+        .values({ ip, endpoint, attempts: [] })
+        .orIgnore()
+        .execute();
+
+      // Serialize all attempts for the same IP and endpoint across instances.
+      const record = await repository.findOneOrFail({
+        where: { ip, endpoint },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      const now = Date.now();
+      const recent = record.attempts.filter((date) =>
+        new Date(date).getTime() > now - 10000,
+      );
+      if (recent.length >= 5) return false;
+
+      await repository.update({ ip, endpoint }, {
+        attempts: [...recent, new Date(now)],
+      });
+      return true;
+    });
   }
 }
