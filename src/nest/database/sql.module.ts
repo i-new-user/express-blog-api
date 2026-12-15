@@ -6,8 +6,17 @@ export const SQL_POOL = Symbol('SQL_POOL');
 async function initializeSchema(pool: Pool): Promise<void> {
   const client = await pool.connect();
   let discardClient = false;
+  let transactionStarted = false;
   try {
+    // Existing deployments do not need a transaction or advisory lock
+    // on every cold start. Both markers are committed atomically.
+    const { rows: schema } = await client.query<{ ready: boolean }>(
+      "SELECT to_regclass('h18_schema_v1') IS NOT NULL AND to_regclass('h19_schema_v1') IS NOT NULL AS ready",
+    );
+    if (schema[0].ready) return;
+
     await client.query('BEGIN');
+    transactionStarted = true;
     await client.query("SET LOCAL lock_timeout = '3s'");
     await client.query("SET LOCAL statement_timeout = '4s'");
     // Serialize migrations when multiple Vercel instances start together.
@@ -100,9 +109,10 @@ async function initializeSchema(pool: Pool): Promise<void> {
       `);
     }
     await client.query('COMMIT');
+    transactionStarted = false;
   } catch (error) {
     try {
-      await client.query('ROLLBACK');
+      if (transactionStarted) await client.query('ROLLBACK');
     } catch {
       discardClient = true;
     }
@@ -136,12 +146,14 @@ class SqlPoolShutdown implements OnApplicationShutdown {
         pool.on('error', (error) => {
           console.error('Idle PostgreSQL connection failed', { code: (error as NodeJS.ErrnoException).code });
         });
+        const startedAt = Date.now();
         try {
           await initializeSchema(pool);
         } catch (error) {
           await pool.end();
           throw error;
         }
+        console.log(JSON.stringify({ event: 'sql.ready', durationMs: Date.now() - startedAt }));
         return pool;
       },
     },

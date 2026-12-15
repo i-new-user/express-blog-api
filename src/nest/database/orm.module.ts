@@ -3,7 +3,7 @@ import { DataSource } from 'typeorm';
 import { UserEntity } from '../features/users/domain/user.entity';
 import { SecurityDeviceEntity } from '../features/security/domain/security-device.entity';
 import { AuthRateLimitEntity } from '../features/auth/domain/auth-rate-limit.entity';
-import { SQL_POOL, SqlModule } from './sql.module';
+import { SqlModule } from './sql.module';
 
 export const ORM_DATA_SOURCE = Symbol('ORM_DATA_SOURCE');
 
@@ -21,9 +21,11 @@ class OrmShutdown implements OnApplicationShutdown {
   providers: [
     {
       provide: ORM_DATA_SOURCE,
-      // The raw SQL provider initializes the shared schema first.
-      inject: [SQL_POOL],
+      // With synchronization disabled, ORM initialization can run in
+      // parallel with SQL schema initialization. Nest awaits all providers
+      // before accepting the first request.
       useFactory: async (): Promise<DataSource> => {
+        const startedAt = Date.now();
         const source = new DataSource({
           type: 'postgres',
           url: process.env.DATABASE_URL,
@@ -35,7 +37,9 @@ class OrmShutdown implements OnApplicationShutdown {
           // Avoid installing PostgreSQL extensions at each cold start.
           installExtensions: false,
         });
-        return source.initialize();
+        await source.initialize();
+        console.log(JSON.stringify({ event: 'orm.ready', durationMs: Date.now() - startedAt }));
+        return source;
       },
     },
     OrmShutdown,
