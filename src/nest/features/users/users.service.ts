@@ -48,8 +48,10 @@ export class UsersService {
 
       return user;
     } catch (error) {
-      if ((error as { code?: string })?.code === '23505') {
-        const constraint = (error as { constraint?: string })?.constraint || '';
+      const failure = error as { code?: string; constraint?: string; driverError?: { code?: string; constraint?: string } };
+      const driverError = failure?.driverError ?? failure;
+      if (driverError?.code === '23505') {
+        const constraint = driverError.constraint || '';
         const field = constraint.includes('email') ? 'email' : 'login';
         throw new BadRequestException({
           errorsMessages: [

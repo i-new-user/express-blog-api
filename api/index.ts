@@ -68,7 +68,7 @@ export default async function handler(req: Request, res: Response) {
   try {
     expressServer = await initialize();
   } catch (error) {
-    console.error('H20 initialization failed', {
+    console.error('H21 initialization failed', {
       requestId,
       code: (error as NodeJS.ErrnoException | null)?.code,
     });

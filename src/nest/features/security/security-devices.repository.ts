@@ -1,7 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { validate as isUuid } from 'uuid';
-import { Pool } from 'pg';
-import { SQL_POOL } from '../../database/sql.module';
+import { DataSource, MoreThan, Not, Repository } from 'typeorm';
+import { ORM_DATA_SOURCE } from '../../database/orm.module';
+import { SecurityDeviceEntity } from './domain/security-device.entity';
 
 export type SecurityDeviceRecord = {
   userId: string;
@@ -12,84 +13,50 @@ export type SecurityDeviceRecord = {
   expiresAt: Date;
 };
 
-type SecurityDeviceRow = {
-  user_id: string;
-  device_id: string;
-  ip: string;
-  title: string;
-  last_active_date: Date | string;
-  expires_at: Date | string;
-};
-
-const mapRow = (row: SecurityDeviceRow): SecurityDeviceRecord => ({
-  userId: row.user_id,
-  deviceId: row.device_id,
-  ip: row.ip,
-  title: row.title,
-  lastActiveDate: new Date(row.last_active_date).toISOString(),
-  expiresAt: new Date(row.expires_at),
+const mapRow = (row: SecurityDeviceEntity): SecurityDeviceRecord => ({
+  userId: row.userId, deviceId: row.deviceId, ip: row.ip, title: row.title,
+  lastActiveDate: row.lastActiveDate.toISOString(), expiresAt: row.expiresAt,
 });
 
 @Injectable()
 export class SecurityDevicesRepository {
-  constructor(@Inject(SQL_POOL) private readonly pool: Pool) {}
+  private readonly repo: Repository<SecurityDeviceEntity>;
+  constructor(@Inject(ORM_DATA_SOURCE) source: DataSource) {
+    this.repo = source.getRepository(SecurityDeviceEntity);
+  }
 
   async create(device: SecurityDeviceRecord & { refreshId: string }): Promise<SecurityDeviceRecord> {
-    const { rows } = await this.pool.query<SecurityDeviceRow>(
-      `INSERT INTO security_devices (user_id, device_id, ip, title, last_active_date, expires_at, refresh_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
-      [device.userId, device.deviceId, device.ip, device.title, device.lastActiveDate, device.expiresAt, device.refreshId],
-    );
-    return mapRow(rows[0]);
+    const row = this.repo.create({ ...device, lastActiveDate: new Date(device.lastActiveDate) });
+    await this.repo.insert(row);
+    return mapRow(row);
   }
 
   async findByDeviceId(deviceId: string): Promise<SecurityDeviceRecord | null> {
     if (!isUuid(deviceId)) return null;
-    const { rows } = await this.pool.query<SecurityDeviceRow>(
-      'SELECT * FROM security_devices WHERE device_id = $1 AND expires_at > NOW()',
-      [deviceId],
-    );
-    return rows[0] ? mapRow(rows[0]) : null;
+    const row = await this.repo.findOneBy({ deviceId, expiresAt: MoreThan(new Date()) });
+    return row ? mapRow(row) : null;
   }
-
   async findCurrent(deviceId: string, refreshId: string): Promise<SecurityDeviceRecord | null> {
-    const { rows } = await this.pool.query<SecurityDeviceRow>(
-      'SELECT * FROM security_devices WHERE device_id = $1 AND refresh_id = $2 AND expires_at > NOW()',
-      [deviceId, refreshId],
-    );
-    return rows[0] ? mapRow(rows[0]) : null;
+    const row = await this.repo.findOneBy({ deviceId, refreshId, expiresAt: MoreThan(new Date()) });
+    return row ? mapRow(row) : null;
   }
-
   async findByUserId(userId: string): Promise<SecurityDeviceRecord[]> {
-    const { rows } = await this.pool.query<SecurityDeviceRow>(
-      'SELECT * FROM security_devices WHERE user_id = $1 AND expires_at > NOW()',
-      [userId],
-    );
-    return rows.map(mapRow);
+    return (await this.repo.findBy({ userId, expiresAt: MoreThan(new Date()) })).map(mapRow);
   }
-
   async rotate(deviceId: string, previousId: string, refreshId: string, lastActiveDate: string, expiresAt: Date): Promise<boolean> {
-    const result = await this.pool.query(
-      `UPDATE security_devices SET refresh_id = $3, last_active_date = $4, expires_at = $5
-       WHERE device_id = $1 AND refresh_id = $2 AND expires_at > NOW()`,
-      [deviceId, previousId, refreshId, lastActiveDate, expiresAt],
+    const result = await this.repo.update(
+      { deviceId, refreshId: previousId, expiresAt: MoreThan(new Date()) },
+      { refreshId, lastActiveDate: new Date(lastActiveDate), expiresAt },
     );
-    return result.rowCount === 1;
+    return result.affected === 1;
   }
-
   async deleteCurrent(deviceId: string, refreshId: string): Promise<boolean> {
-    const result = await this.pool.query(
-      'DELETE FROM security_devices WHERE device_id = $1 AND refresh_id = $2 AND expires_at > NOW()',
-      [deviceId, refreshId],
-    );
-    return result.rowCount === 1;
+    return (await this.repo.delete({ deviceId, refreshId, expiresAt: MoreThan(new Date()) })).affected === 1;
   }
-
   deleteOne(deviceId: string) {
-    return this.pool.query('DELETE FROM security_devices WHERE device_id = $1', [deviceId]);
+    return this.repo.delete({ deviceId });
   }
-
   deleteOthers(userId: string, deviceId: string) {
-    return this.pool.query('DELETE FROM security_devices WHERE user_id = $1 AND device_id <> $2', [userId, deviceId]);
+    return this.repo.delete({ userId, deviceId: Not(deviceId) });
   }
 }
