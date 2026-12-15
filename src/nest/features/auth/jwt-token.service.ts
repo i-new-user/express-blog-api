@@ -19,6 +19,7 @@ export type RefreshTokenPayload = AccessTokenPayload & {
 export class JwtTokenService {
   createAccessToken(userId: string): string {
     const options: SignOptions = {
+      jwtid: randomUUID(),
       expiresIn:
         appConfig.accessTokenExpiresIn as SignOptions['expiresIn'],
     };
