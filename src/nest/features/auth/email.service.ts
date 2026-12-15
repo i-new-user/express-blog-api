@@ -11,6 +11,11 @@ export class EmailService {
       host: appConfig.emailHost,
       port: appConfig.emailPort,
       secure: false,
+      // Do not let an unreachable SMTP server block an API request for minutes.
+      connectionTimeout: 1500,
+      greetingTimeout: 1500,
+      socketTimeout: 2000,
+      dnsTimeout: 1500,
       auth:
         appConfig.emailUser && appConfig.emailPassword
           ? {
