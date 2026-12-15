@@ -1,24 +1,24 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { Pool } from 'pg';
+import { DataSource, Repository } from 'typeorm';
 import { buildPaginatedView, getPaginationParams } from '../../../common/helpers/pagination.helper';
 import { getAllowedSortBy } from '../../../common/helpers/query.helper';
-import { SQL_POOL } from '../../database/sql.module';
-import { BLOG_COLUMNS, BlogRow, BlogsRepository, toBlog } from './blogs.repository';
+import { ORM_DATA_SOURCE } from '../../database/orm.module';
+import { BlogOrmEntity, toBlog } from './domain/blog.entity';
+import { BlogsRepository } from './blogs.repository';
 import { mapBlogToView } from './blogs.mapper';
 import { BlogsQueryDto } from './dto/blog.dto';
 
-const sortColumns = {
-  createdAt: 'created_at', name: 'name', description: 'description',
-  websiteUrl: 'website_url', isMembership: 'is_membership',
-} as const;
-type SortField = keyof typeof sortColumns;
+const sortColumns = ['createdAt', 'name', 'description', 'websiteUrl', 'isMembership'] as const;
 
 @Injectable()
 export class BlogsQueryRepository {
+  private readonly repo: Repository<BlogOrmEntity>;
   constructor(
-    @Inject(SQL_POOL) private readonly pool: Pool,
+    @Inject(ORM_DATA_SOURCE) source: DataSource,
     private readonly blogs: BlogsRepository,
-  ) {}
+  ) {
+    this.repo = source.getRepository(BlogOrmEntity);
+  }
 
   async findById(id: string) {
     const blog = await this.blogs.findById(id);
@@ -27,23 +27,16 @@ export class BlogsQueryRepository {
 
   async findAll(query: BlogsQueryDto) {
     const { pageNumber, pageSize, skip, sortBy, sortDirection } = getPaginationParams(query);
-    const column = sortColumns[getAllowedSortBy<SortField>(sortBy, Object.keys(sortColumns) as SortField[], 'createdAt')];
-    const direction = sortDirection === 'asc' ? 'ASC' : 'DESC';
+    const column = getAllowedSortBy(sortBy, sortColumns, 'createdAt');
     const search = typeof query.searchNameTerm === 'string' ? query.searchNameTerm : '';
-    const filter = 'WHERE strpos(lower(name), lower($1)) > 0';
-
-    const [count, page] = await Promise.all([
-      this.pool.query<{ count: string }>(`SELECT count(*) FROM blogs ${filter}`, [search]),
-      this.pool.query<BlogRow>(
-        `SELECT ${BLOG_COLUMNS} FROM blogs ${filter}
-         ORDER BY ${column} ${direction}, id ASC LIMIT $2 OFFSET $3`,
-        [search, pageSize, skip],
-      ),
-    ]);
-
-    return buildPaginatedView({
-      pageNumber, pageSize, totalCount: Number(count.rows[0].count),
-      items: page.rows.map((row) => mapBlogToView(toBlog(row))),
-    });
+    const qb = this.repo.createQueryBuilder('blog');
+    if (search) qb.where('strpos(lower(blog.name), lower(:search)) > 0', { search });
+    const [rows, totalCount] = await qb
+      .orderBy('blog.' + column, sortDirection === 'asc' ? 'ASC' : 'DESC')
+      .addOrderBy('blog.id', 'ASC')
+      .skip(skip)
+      .take(pageSize)
+      .getManyAndCount();
+    return buildPaginatedView({ pageNumber, pageSize, totalCount, items: rows.map(row => mapBlogToView(toBlog(row))) });
   }
 }

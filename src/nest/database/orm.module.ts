@@ -3,6 +3,8 @@ import { DataSource } from 'typeorm';
 import { UserEntity } from '../features/users/domain/user.entity';
 import { SecurityDeviceEntity } from '../features/security/domain/security-device.entity';
 import { AuthRateLimitEntity } from '../features/auth/domain/auth-rate-limit.entity';
+import { BlogOrmEntity } from '../features/blogs/domain/blog.entity';
+import { PostOrmEntity } from '../features/posts/domain/post.entity';
 import { SqlModule } from './sql.module';
 
 export const ORM_DATA_SOURCE = Symbol('ORM_DATA_SOURCE');
@@ -30,7 +32,7 @@ class OrmShutdown implements OnApplicationShutdown {
           type: 'postgres',
           url: process.env.DATABASE_URL,
           ssl: process.env.PGSSL === 'true' ? { rejectUnauthorized: false } : undefined,
-          entities: [UserEntity, SecurityDeviceEntity, AuthRateLimitEntity],
+          entities: [UserEntity, SecurityDeviceEntity, AuthRateLimitEntity, BlogOrmEntity, PostOrmEntity],
           synchronize: false,
           migrationsRun: false,
           extra: { connectionTimeoutMillis: 4000, max: 3 },
